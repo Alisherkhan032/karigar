@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { unifiedDiff } from "../../utils/diff.js";
+import { projectStateDir } from "../../utils/karigar-home.js";
 import {
   assertWritableProjectPath,
   canonicalProjectRoot,
@@ -151,7 +152,7 @@ export class ChangeStore {
   }
 
   private backupDir(changeId: string): string {
-    return path.join(this.root, ".karigar", "backups", changeId);
+    return path.join(projectStateDir(this.root), "backups", changeId);
   }
 
   private backupContentPath(changeId: string): string {

@@ -14,6 +14,7 @@ import type { SessionToolContext } from "../tools/session-context.js";
 import type { ApproveFn } from "../tools/types.js";
 import type { ToolRegistry } from "../tools/registry.js";
 import { requireEnv } from "../utils/env.js";
+import { envFlag, wrapApprove } from "./auto-approve.js";
 import { createConversation } from "./conversation.js";
 
 export interface ChatSessionOptions {
@@ -53,9 +54,10 @@ export function bootstrapSession(
     options.root,
   );
   const projectRoot = discovered.root;
+  const autoApproveEdits = envFlag("AUTO_APPROVE_EDITS");
 
   const ctx: SessionToolContext = {
-    approve,
+    approve: wrapApprove(approve, autoApproveEdits),
     toolTimeoutMs,
   };
 
@@ -63,7 +65,9 @@ export function bootstrapSession(
   const projectContext = projectCache.get();
   const provider: LLMProvider = new OpenRouterProvider(apiKey, baseURL);
   const { registry } = createDefaultRegistry(projectRoot, ctx, projectCache);
-  const messages = createConversation(projectContext.summaryText);
+  const messages = createConversation(projectContext.summaryText, {
+    autoApproveEdits,
+  });
 
   return {
     model,

@@ -16,6 +16,7 @@ import {
   assertAllowedExecutable,
   assertNotDestructive,
 } from "../src/tools/shell/policy.js";
+import { projectStateDir } from "../src/utils/karigar-home.js";
 
 let root: string;
 let approveYes: SessionToolContext;
@@ -96,8 +97,11 @@ describe("Day4 file propose/apply/rollback", () => {
     const written = await fs.readFile(target, "utf8");
     assert.equal(written, "export const n = 1;\n");
 
-    // backup exists
-    await fs.access(path.join(root, ".karigar", "backups", body.changeId, "meta.json"));
+    // backup lives under ~/.karigar, not inside the target project
+    await fs.access(
+      path.join(projectStateDir(root), "backups", body.changeId, "meta.json"),
+    );
+    await assert.rejects(fs.access(path.join(root, ".karigar")));
   });
 
   it("rejects apply when user says no", async () => {

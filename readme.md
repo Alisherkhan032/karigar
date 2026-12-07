@@ -18,7 +18,7 @@ All file edits follow a safe two-step workflow: Karigar proposes a change (retur
 - **Edit file** – make a targeted search/replace edit (must match exactly once).
 - **Review diff** – inspect a unified diff for a pending change before applying.
 - **Apply change** – apply a pending edit after your approval.
-- **Rollback change** – undo a previously applied file edit from its backup.
+- **Rollback change** – undo a previously applied file edit from its backup (stored under `~/.karigar/`, not in the target repo).
 
 ### Run shell commands
 - Execute allowlisted project commands via spawn (executable + args separately, no shell string).
