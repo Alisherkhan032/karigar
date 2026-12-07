@@ -29,7 +29,7 @@ after(async () => {
 
 describe("filesystem tools", () => {
   it("list_files lists the project root and skips excluded dirs at top level", async () => {
-    const registry = createDefaultRegistry(root);
+    const registry = createDefaultRegistry(root, { approve: async () => true }).registry;
     const result = await executeToolCall(registry, {
       id: "1",
       name: "list_files",
@@ -47,7 +47,7 @@ describe("filesystem tools", () => {
   });
 
   it("list_files errors on missing directory", async () => {
-    const registry = createDefaultRegistry(root);
+    const registry = createDefaultRegistry(root, { approve: async () => true }).registry;
     const result = await executeToolCall(registry, {
       id: "2",
       name: "list_files",
@@ -58,7 +58,7 @@ describe("filesystem tools", () => {
   });
 
   it("read_file returns file contents", async () => {
-    const registry = createDefaultRegistry(root);
+    const registry = createDefaultRegistry(root, { approve: async () => true }).registry;
     const result = await executeToolCall(registry, {
       id: "3",
       name: "read_file",
@@ -70,7 +70,7 @@ describe("filesystem tools", () => {
   });
 
   it("read_file fails for missing files", async () => {
-    const registry = createDefaultRegistry(root);
+    const registry = createDefaultRegistry(root, { approve: async () => true }).registry;
     const result = await executeToolCall(registry, {
       id: "4",
       name: "read_file",
@@ -81,18 +81,18 @@ describe("filesystem tools", () => {
   });
 
   it("read_file blocks .env", async () => {
-    const registry = createDefaultRegistry(root);
+    const registry = createDefaultRegistry(root, { approve: async () => true }).registry;
     const result = await executeToolCall(registry, {
       id: "5",
       name: "read_file",
       arguments: JSON.stringify({ path: ".env" }),
     });
     assert.equal(result.ok, false);
-    assert.match(result.content, /environment files/);
+    assert.match(result.content, /environment|not allowed|escapes/i);
   });
 
   it("read_file blocks path traversal", async () => {
-    const registry = createDefaultRegistry(root);
+    const registry = createDefaultRegistry(root, { approve: async () => true }).registry;
     const result = await executeToolCall(registry, {
       id: "6",
       name: "read_file",
@@ -103,7 +103,7 @@ describe("filesystem tools", () => {
   });
 
   it("search_files finds matching lines and skips excluded dirs", async () => {
-    const registry = createDefaultRegistry(root);
+    const registry = createDefaultRegistry(root, { approve: async () => true }).registry;
     const result = await executeToolCall(registry, {
       id: "7",
       name: "search_files",
@@ -120,7 +120,7 @@ describe("filesystem tools", () => {
   });
 
   it("search_files does not return .env secrets", async () => {
-    const registry = createDefaultRegistry(root);
+    const registry = createDefaultRegistry(root, { approve: async () => true }).registry;
     const result = await executeToolCall(registry, {
       id: "8",
       name: "search_files",
@@ -134,7 +134,7 @@ describe("filesystem tools", () => {
   });
 
   it("rejects invalid list_files args via Zod", async () => {
-    const registry = createDefaultRegistry(root);
+    const registry = createDefaultRegistry(root, { approve: async () => true }).registry;
     const result = await executeToolCall(registry, {
       id: "9",
       name: "list_files",

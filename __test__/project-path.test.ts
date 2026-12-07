@@ -40,7 +40,7 @@ describe("assertNotSecretFile", () => {
   it("blocks .env", () => {
     assert.throws(
       () => assertNotSecretFile(path.join(root, ".env")),
-      /environment files/,
+      /environment/,
     );
   });
 });

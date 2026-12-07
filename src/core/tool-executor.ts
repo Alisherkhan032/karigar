@@ -15,11 +15,15 @@ export interface ExecuteToolCallsOptions {
 }
 
 /**
- * Tools that mutate state must not run beside other tools in the same wave.
- * Day 3 filesystem tools are all read-only — none are listed here yet.
+ * Tools that mutate state (or propose/apply mutations) must not run beside
+ * other tools in the same wave.
  */
 const MUTATING_TOOLS = new Set<string>([
-  // future: write_file, edit_file, run_shell, ...
+  "write_file",
+  "edit_file",
+  "apply_change",
+  "rollback_change",
+  "run_command",
 ]);
 
 /**

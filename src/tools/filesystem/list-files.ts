@@ -12,14 +12,12 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import {
+  canonicalProjectRoot,
   isExcludedDir,
+  isSecretBasename,
   resolveProjectPath,
 } from "../../utils/project-path.js";
 import type { Tool } from "../types.js";
-
-function isSecretBasename(name: string): boolean {
-  return name === ".env" || name.startsWith(".env.");
-}
 
 const schema = z.object({
   path: z
@@ -47,7 +45,8 @@ export function createListFilesTool(projectRoot: string): Tool<Args> {
     },
     schema,
     async execute(args) {
-      const dir = resolveProjectPath(projectRoot, args.path ?? ".");
+      const root = canonicalProjectRoot(projectRoot);
+      const dir = resolveProjectPath(root, args.path ?? ".");
       let entries;
       try {
         entries = await fs.readdir(dir, { withFileTypes: true });
@@ -65,14 +64,11 @@ export function createListFilesTool(projectRoot: string): Tool<Args> {
         .map((e) => ({
           name: e.name,
           type: e.isDirectory() ? "directory" : "file",
-          path: path.relative(
-            projectRoot,
-            path.join(dir, e.name),
-          ),
+          path: path.relative(root, path.join(dir, e.name)),
         }))
         .sort((a, b) => a.name.localeCompare(b.name));
 
-      return { path: path.relative(projectRoot, dir) || ".", items };
+      return { path: path.relative(root, dir) || ".", items };
     },
   };
 }

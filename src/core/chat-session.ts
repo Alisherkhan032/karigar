@@ -3,6 +3,8 @@ import { stdin as input, stdout as output } from "node:process";
 import { OpenRouterProvider } from "../providers/openrouter.provider.js";
 import type { LLMProvider } from "../providers/provider.interface.js";
 import { createDefaultRegistry } from "../tools/create-default-registry.js";
+import type { SessionToolContext } from "../tools/session-context.js";
+import type { ApproveFn } from "../tools/types.js";
 import { requireEnv } from "../utils/env.js";
 import { runAgentLoop } from "./agent-loop.js";
 import {
@@ -29,12 +31,21 @@ export async function runChatSession(
   const maxIterations = readPositiveInt("AGENT_MAX_ITERATIONS", 10);
   const toolTimeoutMs = readPositiveInt("TOOL_TIMEOUT_MS", 30_000);
 
-  const provider: LLMProvider = new OpenRouterProvider(apiKey, baseURL);
-  const registry = createDefaultRegistry(projectRoot);
-  const messages = createConversation();
   const rl = createInterface({ input, output });
+  const approve = createApproveFn(rl);
 
-  console.log(`Karigar chat (${model}). Type "exit" to quit. Ctrl+C cancels a turn.\n`);
+  const ctx: SessionToolContext = {
+    approve,
+    toolTimeoutMs,
+  };
+
+  const provider: LLMProvider = new OpenRouterProvider(apiKey, baseURL);
+  const { registry } = createDefaultRegistry(projectRoot, ctx);
+  const messages = createConversation();
+
+  console.log(
+    `Karigar chat (${model}). Type "exit" to quit. Ctrl+C cancels a turn.\nFile/shell changes always ask for y/N approval.\n`,
+  );
 
   try {
     while (true) {
@@ -56,6 +67,7 @@ export async function runChatSession(
       process.stdout.write("Karigar> ");
 
       const abort = new AbortController();
+      ctx.signal = abort.signal;
       const onSigInt = () => abort.abort();
       process.once("SIGINT", onSigInt);
 
@@ -92,11 +104,31 @@ export async function runChatSession(
         console.error(`\nError: ${message}`);
       } finally {
         process.off("SIGINT", onSigInt);
+        ctx.signal = undefined;
       }
     }
   } finally {
     rl.close();
   }
+}
+
+function createApproveFn(
+  rl: ReturnType<typeof createInterface>,
+): ApproveFn {
+  return async (request) => {
+    process.stdout.write("\n");
+    if (request.detail) {
+      const preview =
+        request.detail.length > 2000
+          ? `${request.detail.slice(0, 2000)}\n…(diff truncated)…\n`
+          : request.detail;
+      process.stdout.write(`${preview}\n`);
+    }
+    const answer = (await rl.question(`${request.summary} [y/N] `))
+      .trim()
+      .toLowerCase();
+    return answer === "y" || answer === "yes";
+  };
 }
 
 function readPositiveInt(name: string, fallback: number): number {

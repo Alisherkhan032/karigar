@@ -13,6 +13,7 @@ import path from "node:path";
 import { z } from "zod";
 import {
   assertNotSecretFile,
+  canonicalProjectRoot,
   resolveProjectPath,
 } from "../../utils/project-path.js";
 import type { Tool } from "../types.js";
@@ -43,7 +44,8 @@ export function createReadFileTool(projectRoot: string): Tool<Args> {
     },
     schema,
     async execute(args) {
-      const filePath = resolveProjectPath(projectRoot, args.path);
+      const root = canonicalProjectRoot(projectRoot);
+      const filePath = resolveProjectPath(root, args.path);
       assertNotSecretFile(filePath);
 
       let stat;
@@ -65,7 +67,7 @@ export function createReadFileTool(projectRoot: string): Tool<Args> {
 
       const content = await fs.readFile(filePath, "utf8");
       return {
-        path: path.relative(projectRoot, filePath),
+        path: path.relative(root, filePath),
         content,
       };
     },

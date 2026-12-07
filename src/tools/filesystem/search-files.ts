@@ -13,6 +13,7 @@ import path from "node:path";
 import { z } from "zod";
 import {
   assertNotSecretFile,
+  canonicalProjectRoot,
   isExcludedDir,
   resolveProjectPath,
 } from "../../utils/project-path.js";
@@ -59,9 +60,10 @@ export function createSearchFilesTool(projectRoot: string): Tool<Args> {
     },
     schema,
     async execute(args) {
-      const start = resolveProjectPath(projectRoot, args.path ?? ".");
+      const root = canonicalProjectRoot(projectRoot);
+      const start = resolveProjectPath(root, args.path ?? ".");
       const matches: Match[] = [];
-      await walk(start, projectRoot, args.query, matches);
+      await walk(start, root, args.query, matches);
       return {
         query: args.query,
         matchCount: matches.length,
