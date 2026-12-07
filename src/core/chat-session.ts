@@ -3,35 +3,21 @@ import { stdin as input, stdout as output } from "node:process";
 import { OpenRouterProvider } from "../providers/openrouter.provider.js";
 import type { LLMProvider } from "../providers/provider.interface.js";
 import { createDefaultRegistry } from "../tools/create-default-registry.js";
-import type { ToolRegistry } from "../tools/registry.js";
 import { requireEnv } from "../utils/env.js";
+import { runAgentLoop } from "./agent-loop.js";
 import {
-  addAssistantMessage,
-  addToolResultMessage,
   addUserMessage,
   createConversation,
   popLastMessage,
 } from "./conversation.js";
-import { executeToolCalls } from "./tool-executor.js";
-
-/** Cap tool→model round-trips per user message (not autonomous planning). */
-const MAX_TOOL_ROUNDS = 5;
 
 /**
  * Interactive terminal chat.
  *
- * runChatSession() flow:
- *   Step 1 — Load env, build provider + tool registry + history
- *   Step 2 — Read a line from the user
- *   Step 3 — Append user message and run an assistant turn
- *   Step 4 — On failure, roll back the user message and keep chatting
- *
- * runAssistantTurn() flow (per user message):
- *   Step A — Ask the provider (stream text to the terminal)
- *   Step B — Append the assistant message to history
- *   Step C — If no tool calls, done
- *   Step D — Execute tools and append tool results
- *   Step E — Loop back to Step A (until final reply or max rounds)
+ * Step 1 — Load env, build provider + tool registry + history
+ * Step 2 — Read a line from the user
+ * Step 3 — Append user message and run the agent loop
+ * Step 4 — On hard failure, roll back the user message and keep chatting
  */
 export async function runChatSession(
   projectRoot: string = process.cwd(),
@@ -40,13 +26,15 @@ export async function runChatSession(
   const apiKey = requireEnv("OPENROUTER_API_KEY");
   const baseURL = requireEnv("OPENROUTER_BASE_URL");
   const model = requireEnv("MODEL");
+  const maxIterations = readPositiveInt("AGENT_MAX_ITERATIONS", 10);
+  const toolTimeoutMs = readPositiveInt("TOOL_TIMEOUT_MS", 30_000);
 
   const provider: LLMProvider = new OpenRouterProvider(apiKey, baseURL);
   const registry = createDefaultRegistry(projectRoot);
   const messages = createConversation();
   const rl = createInterface({ input, output });
 
-  console.log(`Karigar chat (${model}). Type "exit" to quit.\n`);
+  console.log(`Karigar chat (${model}). Type "exit" to quit. Ctrl+C cancels a turn.\n`);
 
   try {
     while (true) {
@@ -63,17 +51,47 @@ export async function runChatSession(
         break;
       }
 
-      // Step 3 — Append user message and run an assistant turn
+      // Step 3 — Append user message and run the agent loop
       addUserMessage(messages, line);
       process.stdout.write("Karigar> ");
 
+      const abort = new AbortController();
+      const onSigInt = () => abort.abort();
+      process.once("SIGINT", onSigInt);
+
       try {
-        await runAssistantTurn(provider, model, messages, registry);
+        const result = await runAgentLoop(
+          provider,
+          model,
+          messages,
+          registry,
+          {
+            maxIterations,
+            toolTimeoutMs,
+            signal: abort.signal,
+            onText: (chunk) => process.stdout.write(chunk),
+            onToolStart: (name) => console.log(`\n  ↳ tool ${name}`),
+          },
+        );
+        process.stdout.write("\n");
+
+        if (result.status === "max_iterations") {
+          console.error(
+            `Stopped after ${result.iterations} tool rounds; ask again if you need more.`,
+          );
+        } else if (result.status === "cancelled") {
+          console.error("\nCancelled.");
+        } else if (result.status === "provider_error") {
+          popLastMessage(messages);
+          console.error(`\nError: ${result.error}`);
+        }
       } catch (err) {
-        // Step 4 — On failure, roll back the user message and keep chatting
+        // Step 4 — Unexpected throw: roll back user message
         popLastMessage(messages);
         const message = err instanceof Error ? err.message : String(err);
         console.error(`\nError: ${message}`);
+      } finally {
+        process.off("SIGINT", onSigInt);
       }
     }
   } finally {
@@ -81,48 +99,9 @@ export async function runChatSession(
   }
 }
 
-async function runAssistantTurn(
-  provider: LLMProvider,
-  model: string,
-  messages: ReturnType<typeof createConversation>,
-  registry: ToolRegistry,
-): Promise<void> {
-  const tools = registry.definitions();
-
-  for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
-    if (round > 0) {
-      process.stdout.write("Karigar> ");
-    }
-
-    // Step A — Ask the provider (stream text to the terminal)
-    const response = await provider.chat(
-      { model, messages, tools },
-      (chunk) => process.stdout.write(chunk),
-    );
-    process.stdout.write("\n");
-
-    // Step B — Append the assistant message to history
-    addAssistantMessage(messages, response.message);
-
-    // Step C — If no tool calls, done
-    const calls = response.message.toolCalls;
-    if (!calls?.length) {
-      return;
-    }
-
-    for (const call of calls) {
-      console.log(`  ↳ tool ${call.name}`);
-    }
-
-    // Step D — Execute tools and append tool results
-    const results = await executeToolCalls(registry, calls);
-    for (const result of results) {
-      addToolResultMessage(messages, result.toolCallId, result.content);
-    }
-    // Step E — loop continues → back to Step A
-  }
-
-  console.error(
-    "\nStopped after too many tool rounds; ask again if you need more.",
-  );
+function readPositiveInt(name: string, fallback: number): number {
+  const raw = process.env[name]?.trim();
+  if (!raw) return fallback;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback;
 }
