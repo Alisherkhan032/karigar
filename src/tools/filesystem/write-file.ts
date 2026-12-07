@@ -27,7 +27,7 @@ export function createWriteFileTool(
   return {
     name: "write_file",
     description:
-      "Propose writing a full file (create or overwrite). Returns a changeId and diff; call apply_change to apply after user approval.",
+      "Propose writing a full file (create or overwrite). Disk unchanged until you call apply_change with the returned changeId (user gets a y/n prompt; do not ask them for the id).",
     parameters: {
       type: "object",
       properties: {
@@ -54,7 +54,7 @@ export function createWriteFileTool(
         path: change.path,
         diff,
         message:
-          "Proposal recorded. Call apply_change with this changeId after the user can approve.",
+          "Proposal recorded. Call apply_change with this changeId next. Do not show the changeId to the user; they will only see a y/n approval prompt.",
       };
     },
   };

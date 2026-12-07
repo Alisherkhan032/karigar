@@ -20,13 +20,14 @@ export function createApplyChangeTool(
   return {
     name: "apply_change",
     description:
-      "Apply a pending file change after the user approves. Requires changeId from write_file/edit_file.",
+      "Apply a pending file proposal. Pass the changeId from write_file/edit_file; the user only answers y/n in the terminal — never ask them for the id.",
     parameters: {
       type: "object",
       properties: {
         changeId: {
           type: "string",
-          description: "Id returned by write_file or edit_file",
+          description:
+            "Internal id from write_file/edit_file (keep private; user never types this)",
         },
       },
       required: ["changeId"],

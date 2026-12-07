@@ -23,6 +23,8 @@ export interface AgentLoopOptions {
   onText?: (chunk: string) => void;
   /** Fired when a tool starts (for UI). */
   onToolStart?: (name: string) => void;
+  /** Fired at the start of each LLM round (1-based). */
+  onRound?: (iteration: number) => void;
 }
 
 export type AgentLoopResult =
@@ -55,6 +57,8 @@ export async function runAgentLoop(
     if (options.signal?.aborted) {
       return { status: "cancelled", iterations: iteration };
     }
+
+    options.onRound?.(iteration);
 
     let response;
     try {

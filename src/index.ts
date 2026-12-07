@@ -10,10 +10,7 @@ loadDotEnv();
 
 const program = new Command();
 
-program
-  .name("karigar")
-  .description("Lightweight AI coding CLI")
-  .version("0.1.0");
+program.name("karigar").version("0.1.0");
 
 registerChatCommand(program);
 
