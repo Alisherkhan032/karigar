@@ -1,0 +1,15 @@
+---
+description: Never attribute Cursor as git co-author on commits
+alwaysApply: true
+---
+
+# No Cursor co-author on commits
+
+When creating git commits:
+
+- Do **not** add `Co-authored-by: Cursor` or any Cursor/co-agent co-author trailer.
+
+- Do **not** add `Made-with: Cursor` or similar attribution trailers unless the user explicitly asks.
+
+- Commit messages should only attribute the human author from git config.
+
