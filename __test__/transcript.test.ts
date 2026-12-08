@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import {
-  flattenTranscript,
-  sliceViewport,
-  wrapText,
-} from "../src/ui/transcript.js";
+import { flattenTranscript, sliceViewport, wrapText } from "../src/ui/transcript.js";
 import type { UiMessage } from "../src/ui/types.js";
 
 describe("wrapText", () => {

@@ -72,9 +72,7 @@ export function loadDotEnv(): void {
 export function requireEnv(name: string): string {
   const value = process.env[name]?.trim();
   if (!value) {
-    console.error(
-      `Missing ${name}. Set it in ${envFileHint()} (copy from .env.example).`,
-    );
+    console.error(`Missing ${name}. Set it in ${envFileHint()} (copy from .env.example).`);
     process.exit(1);
   }
   return value;

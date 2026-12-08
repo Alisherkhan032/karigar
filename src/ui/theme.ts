@@ -17,4 +17,6 @@ export const theme = {
   borderFocus: "#E6A23C",
   borderApprove: "#E6A23C",
   panel: "#3D4654",
+  /** High-contrast ink for mode pills. */
+  onAccent: "#1A1F24",
 } as const;

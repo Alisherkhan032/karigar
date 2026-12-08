@@ -100,13 +100,9 @@ export function formatContextSummary(ctx: ProjectContext): string {
   return lines.join("\n");
 }
 
-function evidenceLines(
-  items: { claim: string; evidence: string; confidence: string }[],
-): string[] {
+function evidenceLines(items: { claim: string; evidence: string; confidence: string }[]): string[] {
   if (items.length === 0) return ["  (none detected)"];
-  return items.map(
-    (e) => `  - ${e.claim} [${e.confidence}] (${e.evidence})`,
-  );
+  return items.map((e) => `  - ${e.claim} [${e.confidence}] (${e.evidence})`);
 }
 
 function readReadmeExcerpt(projectRoot: string): string | null {
@@ -121,9 +117,7 @@ function readReadmeExcerpt(projectRoot: string): string | null {
       return text.length > MAX_README_CHARS
         ? `${text.slice(0, MAX_README_CHARS)}\n…(truncated)…`
         : text;
-    } catch {
-      continue;
-    }
+    } catch {}
   }
   return null;
 }

@@ -30,8 +30,10 @@ export function groupTurns(messages: UiMessage[]): UiMessage[][] {
 
   const turns: UiMessage[][] = [];
   for (let t = 0; t < userIdx.length; t++) {
-    const start = userIdx[t]!;
-    const end = t + 1 < userIdx.length ? userIdx[t + 1]! : messages.length;
+    const start = userIdx[t];
+    if (start === undefined) continue;
+    const next = userIdx[t + 1];
+    const end = next !== undefined ? next : messages.length;
     const chunk = messages.slice(start, end);
     if (t === 0 && start > 0) {
       turns.push([...messages.slice(0, start), ...chunk]);

@@ -10,9 +10,7 @@ const schema = z.object({});
 
 type Args = z.infer<typeof schema>;
 
-export function createGetProjectInfoTool(
-  cache: ProjectContextCache,
-): Tool<Args> {
+export function createGetProjectInfoTool(cache: ProjectContextCache): Tool<Args> {
   return {
     name: "get_project_info",
     description:

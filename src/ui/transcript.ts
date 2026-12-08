@@ -1,5 +1,5 @@
-import type { UiMessage } from "./types.js";
 import { theme } from "./theme.js";
+import type { UiMessage } from "./types.js";
 
 export type TranscriptLine = {
   text: string;
@@ -70,11 +70,7 @@ export function flattenTranscript(
   return lines;
 }
 
-function messageToLines(
-  message: UiMessage,
-  width: number,
-  streaming: boolean,
-): TranscriptLine[] {
+function messageToLines(message: UiMessage, width: number, streaming: boolean): TranscriptLine[] {
   if (message.role === "status") {
     return wrapText(`⚠ ${message.text}`, width).map((text) => ({
       text,

@@ -4,13 +4,10 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
-import { executeToolCall } from "../src/core/tool-executor.js";
 import { createConversation } from "../src/core/conversation.js";
+import { executeToolCall } from "../src/core/tool-executor.js";
+import { buildProjectContext, ProjectContextCache } from "../src/project/context.js";
 import { discoverProjectRoot } from "../src/project/discover-root.js";
-import {
-  buildProjectContext,
-  ProjectContextCache,
-} from "../src/project/context.js";
 import { detectTechStack } from "../src/project/tech-stack.js";
 import { buildProjectTree } from "../src/project/tree.js";
 import { createDefaultRegistry } from "../src/tools/create-default-registry.js";
@@ -74,10 +71,7 @@ describe("discoverProjectRoot", () => {
   it("uses package.json marker when no git", async () => {
     const bare = await fs.mkdtemp(path.join(os.tmpdir(), "karigar-pkg-"));
     try {
-      await fs.writeFile(
-        path.join(bare, "package.json"),
-        JSON.stringify({ name: "x" }),
-      );
+      await fs.writeFile(path.join(bare, "package.json"), JSON.stringify({ name: "x" }));
       const sub = path.join(bare, "a", "b");
       await fs.mkdir(sub, { recursive: true });
       const result = discoverProjectRoot(sub);
@@ -174,11 +168,7 @@ describe("ProjectContextCache", () => {
 describe("project tools", () => {
   it("get_project_info / tree / refresh work via registry", async () => {
     const cache = new ProjectContextCache(root);
-    const { registry } = createDefaultRegistry(
-      root,
-      { approve: async () => true },
-      cache,
-    );
+    const { registry } = createDefaultRegistry(root, { approve: async () => true }, cache);
 
     const info = await executeToolCall(registry, {
       id: "1",
@@ -208,9 +198,8 @@ describe("project tools", () => {
 
   it("createConversation injects project context as system message", () => {
     const messages = createConversation("Project root: /tmp/x");
-    assert.equal(messages.length, 2);
-    assert.equal(messages[0]?.role, "system");
-    assert.equal(messages[1]?.role, "system");
-    assert.match(messages[1]?.content ?? "", /Project root/);
+    assert.equal(messages.length, 3);
+    assert.ok(messages.every((m) => m.role === "system"));
+    assert.match(messages[2]?.content ?? "", /Project root/);
   });
 });

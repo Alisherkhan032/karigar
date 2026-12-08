@@ -14,6 +14,4 @@ export interface ApprovalState {
   resolve: (ok: boolean) => void;
 }
 
-export type CreateApproveBridge = (
-  setApproval: (a: ApprovalState | null) => void,
-) => ApproveFn;
+export type CreateApproveBridge = (setApproval: (a: ApprovalState | null) => void) => ApproveFn;

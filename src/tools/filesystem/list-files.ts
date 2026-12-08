@@ -8,6 +8,7 @@
  *
  * Args: { path?: string } — relative directory (default: project root).
  */
+import type { Dirent } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
@@ -20,10 +21,7 @@ import {
 import type { Tool } from "../types.js";
 
 const schema = z.object({
-  path: z
-    .string()
-    .optional()
-    .describe("Directory relative to the project root (default: .)"),
+  path: z.string().optional().describe("Directory relative to the project root (default: .)"),
 });
 
 type Args = z.infer<typeof schema>;
@@ -47,7 +45,7 @@ export function createListFilesTool(projectRoot: string): Tool<Args> {
     async execute(args) {
       const root = canonicalProjectRoot(projectRoot);
       const dir = resolveProjectPath(root, args.path ?? ".");
-      let entries;
+      let entries: Dirent[];
       try {
         entries = await fs.readdir(dir, { withFileTypes: true });
       } catch (err) {
@@ -56,11 +54,7 @@ export function createListFilesTool(projectRoot: string): Tool<Args> {
       }
 
       const items = entries
-        .filter(
-          (e) =>
-            !(e.isDirectory() && isExcludedDir(e.name)) &&
-            !isSecretBasename(e.name),
-        )
+        .filter((e) => !(e.isDirectory() && isExcludedDir(e.name)) && !isSecretBasename(e.name))
         .map((e) => ({
           name: e.name,
           type: e.isDirectory() ? "directory" : "file",

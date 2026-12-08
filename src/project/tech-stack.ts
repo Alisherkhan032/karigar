@@ -34,9 +34,7 @@ function readJson(root: string, rel: string): Record<string, unknown> | null {
 function hasConfig(root: string, prefix: string): string | null {
   try {
     const entries = fs.readdirSync(root);
-    const hit = entries.find(
-      (e) => e === prefix || e.startsWith(`${prefix}.`),
-    );
+    const hit = entries.find((e) => e === prefix || e.startsWith(`${prefix}.`));
     return hit ?? null;
   } catch {
     return null;
@@ -166,9 +164,7 @@ export function detectTechStack(projectRoot: string): TechStackInfo {
       const cfg = hasConfig(root, "vite.config");
       frameworks.push({
         claim: "Vite",
-        evidence: deps.vite
-          ? `dependency vite@${deps.vite}`
-          : `config ${cfg}`,
+        evidence: deps.vite ? `dependency vite@${deps.vite}` : `config ${cfg}`,
         confidence: "high",
       });
       if (cfg) configFiles.push(cfg);
@@ -197,9 +193,7 @@ export function detectTechStack(projectRoot: string): TechStackInfo {
   if (exists(root, "pyproject.toml") || exists(root, "requirements.txt")) {
     languages.push({
       claim: "Python",
-      evidence: exists(root, "pyproject.toml")
-        ? "pyproject.toml"
-        : "requirements.txt",
+      evidence: exists(root, "pyproject.toml") ? "pyproject.toml" : "requirements.txt",
       confidence: "high",
     });
     if (exists(root, "pyproject.toml")) configFiles.push("pyproject.toml");

@@ -27,6 +27,8 @@ export interface ChatRequest {
   model: string;
   messages: NormalizedMessage[];
   tools?: NormalizedToolDefinition[];
+  /** Optional abort for the provider HTTP/stream call. */
+  signal?: AbortSignal;
 }
 
 export type FinishReason = "stop" | "tool_calls" | "length" | "other";
@@ -42,8 +44,5 @@ export interface ChatResponse {
  * tool-call payloads are only on the final `ChatResponse`.
  */
 export interface LLMProvider {
-  chat(
-    request: ChatRequest,
-    onText?: (chunk: string) => void,
-  ): Promise<ChatResponse>;
+  chat(request: ChatRequest, onText?: (chunk: string) => void): Promise<ChatResponse>;
 }

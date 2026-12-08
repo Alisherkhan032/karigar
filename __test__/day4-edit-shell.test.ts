@@ -6,17 +6,14 @@ import { after, before, describe, it } from "node:test";
 import { executeToolCall } from "../src/core/tool-executor.js";
 import { createDefaultRegistry } from "../src/tools/create-default-registry.js";
 import type { SessionToolContext } from "../src/tools/session-context.js";
+import { assertAllowedExecutable, assertNotDestructive } from "../src/tools/shell/policy.js";
+import { unifiedDiff } from "../src/utils/diff.js";
+import { projectStateDir } from "../src/utils/karigar-home.js";
 import {
   assertNotSecretFile,
   assertWritableProjectPath,
   resolveProjectPath,
 } from "../src/utils/project-path.js";
-import { unifiedDiff } from "../src/utils/diff.js";
-import {
-  assertAllowedExecutable,
-  assertNotDestructive,
-} from "../src/tools/shell/policy.js";
-import { projectStateDir } from "../src/utils/karigar-home.js";
 
 let root: string;
 let approveYes: SessionToolContext;
@@ -57,10 +54,7 @@ describe("Day4 path security", () => {
 
   it("blocks .env and .git writes", () => {
     assert.throws(() => assertNotSecretFile(path.join(root, ".env")), /not allowed/);
-    assert.throws(
-      () => assertWritableProjectPath(root, ".git/config"),
-      /not allowed|\.git/,
-    );
+    assert.throws(() => assertWritableProjectPath(root, ".git/config"), /not allowed|\.git/);
   });
 });
 
@@ -98,9 +92,7 @@ describe("Day4 file propose/apply/rollback", () => {
     assert.equal(written, "export const n = 1;\n");
 
     // backup lives under ~/.karigar, not inside the target project
-    await fs.access(
-      path.join(projectStateDir(root), "backups", body.changeId, "meta.json"),
-    );
+    await fs.access(path.join(projectStateDir(root), "backups", body.changeId, "meta.json"));
     await assert.rejects(fs.access(path.join(root, ".karigar")));
   });
 
@@ -178,10 +170,7 @@ describe("Day4 file propose/apply/rollback", () => {
     });
     assert.equal(applied.ok, false);
     assert.match(applied.content, /changed on disk|unrelated/i);
-    assert.equal(
-      await fs.readFile(path.join(root, "src", "race.ts"), "utf8"),
-      "user-edit\n",
-    );
+    assert.equal(await fs.readFile(path.join(root, "src", "race.ts"), "utf8"), "user-edit\n");
   });
 
   it("get_file_diff returns unified diff", async () => {
@@ -252,10 +241,7 @@ describe("Day4 run_command", () => {
   });
 
   it("blocks destructive patterns", () => {
-    assert.throws(
-      () => assertNotDestructive("rm", ["-rf", "/"]),
-      /destructive|blocked/i,
-    );
+    assert.throws(() => assertNotDestructive("rm", ["-rf", "/"]), /destructive|blocked/i);
   });
 
   it("times out long commands", async () => {
@@ -264,14 +250,18 @@ describe("Day4 run_command", () => {
       toolTimeoutMs: 100,
     };
     const { registry } = createDefaultRegistry(root, ctx);
-    const result = await executeToolCall(registry, {
-      id: "1",
-      name: "run_command",
-      arguments: JSON.stringify({
-        executable: "node",
-        args: ["-e", "while(true){}"],
-      }),
-    }, { timeoutMs: 5_000 });
+    const result = await executeToolCall(
+      registry,
+      {
+        id: "1",
+        name: "run_command",
+        arguments: JSON.stringify({
+          executable: "node",
+          args: ["-e", "while(true){}"],
+        }),
+      },
+      { timeoutMs: 5_000 },
+    );
     assert.equal(result.ok, true);
     const body = JSON.parse(result.content) as { timedOut: boolean };
     assert.equal(body.timedOut, true);
@@ -307,10 +297,7 @@ describe("Day4 run_command", () => {
       name: "run_command",
       arguments: JSON.stringify({
         executable: "node",
-        args: [
-          "-e",
-          "process.stdout.write(Buffer.alloc(300000, 65))",
-        ],
+        args: ["-e", "process.stdout.write(Buffer.alloc(300000, 65))"],
       }),
     });
     assert.equal(result.ok, true);

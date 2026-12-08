@@ -14,9 +14,7 @@ const schema = z.object({
 
 type Args = z.infer<typeof schema>;
 
-export function createGetProjectTreeTool(
-  cache: ProjectContextCache,
-): Tool<Args> {
+export function createGetProjectTreeTool(cache: ProjectContextCache): Tool<Args> {
   return {
     name: "get_project_tree",
     description:

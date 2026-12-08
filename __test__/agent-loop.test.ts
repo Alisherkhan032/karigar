@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { z } from "zod";
 import { runAgentLoop } from "../src/core/agent-loop.js";
 import { createConversation } from "../src/core/conversation.js";
+import { executeToolCalls, partitionIntoWaves, toolsConflict } from "../src/core/tool-executor.js";
 import type {
   ChatRequest,
   ChatResponse,
@@ -11,20 +12,12 @@ import type {
 } from "../src/providers/provider.interface.js";
 import { ToolRegistry } from "../src/tools/registry.js";
 import type { Tool } from "../src/tools/types.js";
-import {
-  executeToolCalls,
-  partitionIntoWaves,
-  toolsConflict,
-} from "../src/core/tool-executor.js";
 
 /** Scripted mock provider — shifts one response per chat() call. */
 class MockProvider implements LLMProvider {
   constructor(private readonly script: ChatResponse[]) {}
 
-  async chat(
-    _request: ChatRequest,
-    onText?: (chunk: string) => void,
-  ): Promise<ChatResponse> {
+  async chat(_request: ChatRequest, onText?: (chunk: string) => void): Promise<ChatResponse> {
     const next = this.script.shift();
     if (!next) {
       throw new Error("MockProvider: no more scripted responses");
@@ -111,16 +104,11 @@ describe("runAgentLoop", () => {
     messages.push({ role: "user", content: "hi" });
     const provider = new MockProvider([textResponse("hello")]);
 
-    const result = await runAgentLoop(
-      provider,
-      "mock",
-      messages,
-      makeRegistry(),
-    );
+    const result = await runAgentLoop(provider, "mock", messages, makeRegistry());
 
     assert.equal(result.status, "completed");
     assert.equal(result.iterations, 1);
-    assert.deepEqual(roles(messages), ["system", "user", "assistant"]);
+    assert.deepEqual(roles(messages), ["system", "system", "user", "assistant"]);
     assert.equal(messages.at(-1)?.content, "hello");
   });
 
@@ -138,24 +126,21 @@ describe("runAgentLoop", () => {
       textResponse("done"),
     ]);
 
-    const result = await runAgentLoop(
-      provider,
-      "mock",
-      messages,
-      makeRegistry(),
-    );
+    const result = await runAgentLoop(provider, "mock", messages, makeRegistry());
 
     assert.equal(result.status, "completed");
     assert.equal(result.iterations, 2);
     assert.deepEqual(roles(messages), [
+      "system",
       "system",
       "user",
       "assistant",
       "tool",
       "assistant",
     ]);
-    assert.equal(messages[3]?.toolCallId, "c1");
-    assert.match(messages[3]?.content ?? "", /echoed/);
+    const toolMsg = messages.find((m) => m.role === "tool");
+    assert.equal(toolMsg?.toolCallId, "c1");
+    assert.match(toolMsg?.content ?? "", /echoed/);
   });
 
   it("handles multiple tool calls in one batch", async () => {
@@ -177,12 +162,7 @@ describe("runAgentLoop", () => {
       textResponse("both done"),
     ]);
 
-    const result = await runAgentLoop(
-      provider,
-      "mock",
-      messages,
-      makeRegistry(),
-    );
+    const result = await runAgentLoop(provider, "mock", messages, makeRegistry());
 
     assert.equal(result.status, "completed");
     const toolMsgs = messages.filter((m) => m.role === "tool");
@@ -212,16 +192,12 @@ describe("runAgentLoop", () => {
       textResponse("finished"),
     ]);
 
-    const result = await runAgentLoop(
-      provider,
-      "mock",
-      messages,
-      makeRegistry(),
-    );
+    const result = await runAgentLoop(provider, "mock", messages, makeRegistry());
 
     assert.equal(result.status, "completed");
     assert.equal(result.iterations, 3);
     assert.deepEqual(roles(messages), [
+      "system",
       "system",
       "user",
       "assistant",
@@ -240,15 +216,11 @@ describe("runAgentLoop", () => {
       textResponse("recovered"),
     ]);
 
-    const result = await runAgentLoop(
-      provider,
-      "mock",
-      messages,
-      makeRegistry(),
-    );
+    const result = await runAgentLoop(provider, "mock", messages, makeRegistry());
 
     assert.equal(result.status, "completed");
-    assert.match(messages[3]?.content ?? "", /tool exploded/);
+    const toolMsg = messages.find((m) => m.role === "tool");
+    assert.match(toolMsg?.content ?? "", /tool exploded/);
     assert.equal(messages.at(-1)?.content, "recovered");
   });
 
@@ -260,15 +232,11 @@ describe("runAgentLoop", () => {
       textResponse("ok"),
     ]);
 
-    const result = await runAgentLoop(
-      provider,
-      "mock",
-      messages,
-      makeRegistry(),
-    );
+    const result = await runAgentLoop(provider, "mock", messages, makeRegistry());
 
     assert.equal(result.status, "completed");
-    assert.match(messages[3]?.content ?? "", /Unknown tool/);
+    const toolMsg = messages.find((m) => m.role === "tool");
+    assert.match(toolMsg?.content ?? "", /Unknown tool/);
   });
 
   it("stops at maximum iterations", async () => {
@@ -283,13 +251,9 @@ describe("runAgentLoop", () => {
     ]);
     const provider = new MockProvider([forever, forever, forever, forever]);
 
-    const result = await runAgentLoop(
-      provider,
-      "mock",
-      messages,
-      makeRegistry(),
-      { maxIterations: 2 },
-    );
+    const result = await runAgentLoop(provider, "mock", messages, makeRegistry(), {
+      maxIterations: 2,
+    });
 
     assert.equal(result.status, "max_iterations");
     assert.equal(result.iterations, 2);
@@ -302,18 +266,13 @@ describe("runAgentLoop", () => {
     const messages = createConversation();
     messages.push({ role: "user", content: "boom" });
 
-    const result = await runAgentLoop(
-      new FailingProvider(),
-      "mock",
-      messages,
-      makeRegistry(),
-    );
+    const result = await runAgentLoop(new FailingProvider(), "mock", messages, makeRegistry());
 
     assert.equal(result.status, "provider_error");
     if (result.status === "provider_error") {
       assert.match(result.error, /provider down/);
     }
-    assert.deepEqual(roles(messages), ["system", "user"]);
+    assert.deepEqual(roles(messages), ["system", "system", "user"]);
   });
 
   it("honours cancellation via AbortSignal", async () => {
@@ -361,6 +320,7 @@ describe("runAgentLoop", () => {
       })),
       [
         { role: "system", id: undefined },
+        { role: "system", id: undefined },
         { role: "user", id: undefined },
         { role: "assistant", id: "t1" },
         { role: "tool", id: "t1" },
@@ -406,15 +366,13 @@ describe("executeToolCalls concurrency", () => {
       },
     ]);
 
-    assert.equal(results[0]!.toolCallId, "1");
-    assert.equal(results[1]!.toolCallId, "2");
-    assert.equal(results[0]!.ok, true);
-    assert.equal(results[1]!.ok, true);
+    assert.equal(results[0]?.toolCallId, "1");
+    assert.equal(results[1]?.toolCallId, "2");
+    assert.equal(results[0]?.ok, true);
+    assert.equal(results[1]?.ok, true);
     // Overlap: both starts before both ends
     const firstEnd = started.findIndex((s) => s.startsWith("end:"));
-    const startsBeforeEnd = started
-      .slice(0, firstEnd)
-      .filter((s) => s.startsWith("start:"));
+    const startsBeforeEnd = started.slice(0, firstEnd).filter((s) => s.startsWith("start:"));
     assert.ok(startsBeforeEnd.length >= 2);
   });
 
@@ -427,10 +385,10 @@ describe("executeToolCalls concurrency", () => {
       },
       { id: "bad", name: "fail", arguments: "{}" },
     ]);
-    assert.equal(results[0]!.ok, true);
-    assert.equal(results[1]!.ok, false);
-    assert.equal(results[0]!.toolCallId, "ok");
-    assert.equal(results[1]!.toolCallId, "bad");
+    assert.equal(results[0]?.ok, true);
+    assert.equal(results[1]?.ok, false);
+    assert.equal(results[0]?.toolCallId, "ok");
+    assert.equal(results[1]?.toolCallId, "bad");
   });
 
   it("enforces tool timeout", async () => {
@@ -439,8 +397,8 @@ describe("executeToolCalls concurrency", () => {
       [{ id: "s", name: "slow", arguments: "{}" }],
       { timeoutMs: 20 },
     );
-    assert.equal(results[0]!.ok, false);
-    assert.match(results[0]!.content, /timed out/);
+    assert.equal(results[0]?.ok, false);
+    assert.match(results[0]?.content, /timed out/);
   });
 });
 
@@ -451,6 +409,6 @@ describe("conflict partitioning", () => {
     assert.equal(toolsConflict(a, b), false);
     const waves = partitionIntoWaves([a, b]);
     assert.equal(waves.length, 1);
-    assert.equal(waves[0]!.length, 2);
+    assert.equal(waves[0]?.length, 2);
   });
 });

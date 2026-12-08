@@ -4,6 +4,7 @@
  * Applies a pending proposal after explicit user approval.
  */
 import { z } from "zod";
+import { gitStatusForPath } from "../../project/git-status.js";
 import type { ApproveFn, Tool } from "../types.js";
 import type { ChangeStore } from "./change-store.js";
 
@@ -16,6 +17,7 @@ type Args = z.infer<typeof schema>;
 export function createApplyChangeTool(
   store: ChangeStore,
   approve: ApproveFn,
+  projectRoot: string,
 ): Tool<Args> {
   return {
     name: "apply_change",
@@ -43,11 +45,14 @@ export function createApplyChangeTool(
         throw new Error(`Change is ${change.status}, not pending.`);
       }
 
+      const git = await gitStatusForPath(projectRoot, change.path);
       const diff = store.diffFor(change);
+      const detail = git.warning ? `${git.warning}\n\n${diff}` : diff;
+
       const ok = await approve({
         kind: "apply_change",
         summary: `Apply change to ${change.path}?`,
-        detail: diff,
+        detail,
       });
 
       if (!ok) {
@@ -56,6 +61,7 @@ export function createApplyChangeTool(
           changeId: change.id,
           path: change.path,
           message: "User rejected the file change.",
+          ...(git.warning ? { gitWarning: git.warning } : {}),
         };
       }
 
@@ -65,6 +71,7 @@ export function createApplyChangeTool(
         changeId: applied.id,
         path: applied.path,
         message: "Change applied. Use rollback_change to undo.",
+        ...(git.warning ? { gitWarning: git.warning } : {}),
       };
     },
   };

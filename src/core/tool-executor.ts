@@ -1,17 +1,23 @@
+import { ErrorCode } from "../errors/codes.js";
+import { KarigarError } from "../errors/karigar-error.js";
+import { stringifyToolError, toToolErrorPayload } from "../errors/tool-payload.js";
 import type { NormalizedToolCall } from "../providers/provider.interface.js";
 import type { ToolRegistry } from "../tools/registry.js";
+import type { SessionMode } from "../tools/session-context.js";
 
 export interface ToolExecutionResult {
   toolCallId: string;
   name: string;
   ok: boolean;
-  /** JSON-serializable payload (or error message). */
+  /** JSON-serializable payload (or structured error). */
   content: string;
 }
 
 export interface ExecuteToolCallsOptions {
   timeoutMs?: number;
   signal?: AbortSignal;
+  /** When plan, mutating tools are rejected without running. */
+  mode?: SessionMode;
 }
 
 /**
@@ -42,23 +48,21 @@ export async function executeToolCall(
   options: ExecuteToolCallsOptions = {},
 ): Promise<ToolExecutionResult> {
   if (options.signal?.aborted) {
-    return {
-      toolCallId: call.id,
-      name: call.name,
-      ok: false,
-      content: JSON.stringify({ error: "Cancelled" }),
-    };
+    return fail(call, ErrorCode.CANCELLED, "Cancelled");
+  }
+
+  if (options.mode === "plan" && MUTATING_TOOLS.has(call.name)) {
+    return fail(
+      call,
+      ErrorCode.PLAN_MODE,
+      "Plan mode: mutating tools are disabled. Switch to agent mode with /agent.",
+    );
   }
 
   // Step 1 — Look up the tool in the registry
   const tool = registry.get(call.name);
   if (!tool) {
-    return {
-      toolCallId: call.id,
-      name: call.name,
-      ok: false,
-      content: JSON.stringify({ error: `Unknown tool: ${call.name}` }),
-    };
+    return fail(call, ErrorCode.TOOL_UNKNOWN, `Unknown tool: ${call.name}`);
   }
 
   // Step 2 — Parse the model's argument JSON
@@ -66,29 +70,15 @@ export async function executeToolCall(
   try {
     raw = call.arguments.trim() === "" ? {} : JSON.parse(call.arguments);
   } catch {
-    return {
-      toolCallId: call.id,
-      name: call.name,
-      ok: false,
-      content: JSON.stringify({
-        error: "Invalid JSON in tool arguments",
-        arguments: call.arguments,
-      }),
-    };
+    return fail(call, ErrorCode.TOOL_VALIDATION, "Invalid JSON in tool arguments", {
+      arguments: call.arguments,
+    });
   }
 
   // Step 3 — Validate args with the tool's Zod schema
   const parsed = tool.schema.safeParse(raw);
   if (!parsed.success) {
-    return {
-      toolCallId: call.id,
-      name: call.name,
-      ok: false,
-      content: JSON.stringify({
-        error: "Invalid tool arguments",
-        details: parsed.error.flatten(),
-      }),
-    };
+    return fail(call, ErrorCode.TOOL_VALIDATION, "Invalid tool arguments", parsed.error.flatten());
   }
 
   // Step 4 — Run the tool handler
@@ -106,12 +96,11 @@ export async function executeToolCall(
       content: JSON.stringify(result),
     };
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
     return {
       toolCallId: call.id,
       name: call.name,
       ok: false,
-      content: JSON.stringify({ error: message }),
+      content: JSON.stringify(toToolErrorPayload(err)),
     };
   }
 }
@@ -134,12 +123,7 @@ export async function executeToolCalls(
     if (options.signal?.aborted) {
       for (const { index, call } of wave) {
         if (!results[index]) {
-          results[index] = {
-            toolCallId: call.id,
-            name: call.name,
-            ok: false,
-            content: JSON.stringify({ error: "Cancelled" }),
-          };
+          results[index] = fail(call, ErrorCode.CANCELLED, "Cancelled");
         }
       }
       continue;
@@ -154,20 +138,18 @@ export async function executeToolCalls(
     );
 
     for (let i = 0; i < settled.length; i++) {
-      const item = settled[i]!;
-      const { index, call } = wave[i]!;
+      const item = settled[i];
+      const waveItem = wave[i];
+      if (!item || !waveItem) continue;
+      const { index, call } = waveItem;
       if (item.status === "fulfilled") {
         results[index] = item.value.result;
       } else {
-        const message =
-          item.reason instanceof Error
-            ? item.reason.message
-            : String(item.reason);
         results[index] = {
           toolCallId: call.id,
           name: call.name,
           ok: false,
-          content: JSON.stringify({ error: message }),
+          content: JSON.stringify(toToolErrorPayload(item.reason)),
         };
       }
     }
@@ -177,10 +159,7 @@ export async function executeToolCalls(
 }
 
 /** Whether two tool calls must not run at the same time. */
-export function toolsConflict(
-  a: NormalizedToolCall,
-  b: NormalizedToolCall,
-): boolean {
+export function toolsConflict(a: NormalizedToolCall, b: NormalizedToolCall): boolean {
   if (a === b) return false;
   return MUTATING_TOOLS.has(a.name) || MUTATING_TOOLS.has(b.name);
 }
@@ -200,9 +179,7 @@ export function partitionIntoWaves(
     const nextRemaining: typeof remaining = [];
 
     for (const item of remaining) {
-      const conflictsWithWave = wave.some((w) =>
-        toolsConflict(w.call, item.call),
-      );
+      const conflictsWithWave = wave.some((w) => toolsConflict(w.call, item.call));
       if (!conflictsWithWave) {
         wave.push(item);
       } else {
@@ -218,6 +195,20 @@ export function partitionIntoWaves(
   return waves;
 }
 
+function fail(
+  call: NormalizedToolCall,
+  code: (typeof ErrorCode)[keyof typeof ErrorCode],
+  message: string,
+  details?: unknown,
+): ToolExecutionResult {
+  return {
+    toolCallId: call.id,
+    name: call.name,
+    ok: false,
+    content: stringifyToolError(code, message, details),
+  };
+}
+
 async function withTimeout<T>(
   promise: Promise<T>,
   timeoutMs: number | undefined,
@@ -229,18 +220,33 @@ async function withTimeout<T>(
 
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => {
-      reject(new Error(`Tool timed out after ${timeoutMs}ms`));
+      reject(
+        new KarigarError({
+          code: ErrorCode.TIMEOUT,
+          message: `Tool timed out after ${timeoutMs}ms`,
+        }),
+      );
     }, timeoutMs);
 
     const onAbort = () => {
       clearTimeout(timer);
-      reject(new Error("Cancelled"));
+      reject(
+        new KarigarError({
+          code: ErrorCode.CANCELLED,
+          message: "Cancelled",
+        }),
+      );
     };
 
     if (signal) {
       if (signal.aborted) {
         clearTimeout(timer);
-        reject(new Error("Cancelled"));
+        reject(
+          new KarigarError({
+            code: ErrorCode.CANCELLED,
+            message: "Cancelled",
+          }),
+        );
         return;
       }
       signal.addEventListener("abort", onAbort, { once: true });

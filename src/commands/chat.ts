@@ -25,9 +25,7 @@ export function registerChatCommand(program: Command): void {
     });
 
   addChatOptions(
-    program
-      .command("chat")
-      .description("Interactive streaming chat (same as bare karigar)"),
+    program.command("chat").description("Interactive streaming chat (same as bare karigar)"),
   ).action(async (options: ChatCliOptions) => {
     await runChat(options);
   });

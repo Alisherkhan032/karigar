@@ -91,10 +91,10 @@ describe("executeToolCall", () => {
       { id: "c", name: "echo", arguments: JSON.stringify({ text: "two" }) },
     ]);
     assert.equal(results.length, 3);
-    assert.equal(results[0]!.ok, true);
-    assert.equal(results[1]!.ok, false);
-    assert.equal(results[2]!.ok, true);
-    assert.equal(results[0]!.toolCallId, "a");
-    assert.equal(results[2]!.toolCallId, "c");
+    assert.equal(results[0]?.ok, true);
+    assert.equal(results[1]?.ok, false);
+    assert.equal(results[2]?.ok, true);
+    assert.equal(results[0]?.toolCallId, "a");
+    assert.equal(results[2]?.toolCallId, "c");
   });
 });

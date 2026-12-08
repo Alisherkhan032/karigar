@@ -6,8 +6,7 @@ import path from "node:path";
  * Supports: blank/# comments, trailing /, leading /, * and ** (simplified), negation !.
  */
 export class GitIgnore {
-  private readonly rules: { negate: boolean; dirOnly: boolean; regex: RegExp }[] =
-    [];
+  private readonly rules: { negate: boolean; dirOnly: boolean; regex: RegExp }[] = [];
 
   static load(projectRoot: string): GitIgnore {
     const gi = new GitIgnore();
@@ -42,7 +41,8 @@ export class GitIgnore {
     // Escape regex specials except * and /
     let pattern = "";
     for (let i = 0; i < line.length; i++) {
-      const ch = line[i]!;
+      const ch = line[i];
+      if (ch === undefined) continue;
       if (ch === "*" && line[i + 1] === "*") {
         pattern += ".*";
         i++;
@@ -59,9 +59,7 @@ export class GitIgnore {
 
     // If pattern has no slash, match in any directory
     const anchored = line.includes("/");
-    const body = anchored
-      ? pattern.replace(/^\//, "")
-      : `(?:.*/)?${pattern}`;
+    const body = anchored ? pattern.replace(/^\//, "") : `(?:.*/)?${pattern}`;
 
     const regex = new RegExp(`^${body}${dirOnly ? "(?:/.*)?$" : "$"}`);
     this.rules.push({ negate, dirOnly, regex });

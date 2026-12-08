@@ -5,10 +5,7 @@
  */
 import fs from "node:fs/promises";
 import { z } from "zod";
-import {
-  assertWritableProjectPath,
-  pathExists,
-} from "../../utils/project-path.js";
+import { assertWritableProjectPath, pathExists } from "../../utils/project-path.js";
 import type { Tool } from "../types.js";
 import type { ChangeStore } from "./change-store.js";
 
@@ -20,10 +17,7 @@ const schema = z.object({
 
 type Args = z.infer<typeof schema>;
 
-export function createEditFileTool(
-  projectRoot: string,
-  store: ChangeStore,
-): Tool<Args> {
+export function createEditFileTool(projectRoot: string, store: ChangeStore): Tool<Args> {
   return {
     name: "edit_file",
     description:
@@ -54,9 +48,7 @@ export function createEditFileTool(
         throw new Error("old_text not found in file.");
       }
       if (count > 1) {
-        throw new Error(
-          `old_text found ${count} times; must be unique. Narrow the string.`,
-        );
+        throw new Error(`old_text found ${count} times; must be unique. Narrow the string.`);
       }
 
       const proposedContent = baseContent.replace(args.old_text, args.new_text);

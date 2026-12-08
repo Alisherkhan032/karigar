@@ -16,6 +16,9 @@
     "build:binaries": "./scripts/build-binaries.sh",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
+    "lint": "biome check --error-on-warnings src __test__ scripts",
+    "lint:fix": "biome check --write --error-on-warnings src __test__ scripts",
+    "prepare": "husky",
     "test": "tsx --test __test__/**/*.test.ts"
   },
   "dependencies": {
@@ -28,8 +31,10 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.10",
     "@types/node": "^25.9.12",
     "@types/react": "^19.3.3",
+    "husky": "^9.1.7",
     "react-devtools-core": "^8.0.0",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3"

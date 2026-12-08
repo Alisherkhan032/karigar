@@ -2,10 +2,7 @@ import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
-import {
-  karigarHome,
-  projectStateDir,
-} from "../src/utils/karigar-home.js";
+import { karigarHome, projectStateDir } from "../src/utils/karigar-home.js";
 
 describe("karigarHome / projectStateDir", () => {
   it("lives under the user home, not the project root", () => {

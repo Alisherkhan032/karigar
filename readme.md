@@ -143,7 +143,11 @@ npm run dev -- --root ~/projects/other --plain
 | `npm run build:binaries` | Build release binaries with Bun into `dist/release/` |
 | `npm start` | Run the TypeScript build |
 | `npm run typecheck` | Typecheck, no emit |
+| `npm run lint` | Lint + format check (Biome; warnings fail) |
+| `npm run lint:fix` | Auto-fix lint/format where safe |
 | `npm test` | Tests |
+
+Husky runs `npm run lint` and `npm run build` on every commit; either failure blocks the commit.
 
 ## Releases (maintainers)
 

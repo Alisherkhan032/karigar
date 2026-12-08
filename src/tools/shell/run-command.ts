@@ -27,10 +27,7 @@ type Args = z.infer<typeof schema>;
 const MAX_OUTPUT_BYTES = 200_000;
 const DEFAULT_TIMEOUT_MS = 30_000;
 
-export function createRunCommandTool(
-  projectRoot: string,
-  ctx: SessionToolContext,
-): Tool<Args> {
+export function createRunCommandTool(projectRoot: string, ctx: SessionToolContext): Tool<Args> {
   const root = canonicalProjectRoot(projectRoot);
 
   return {

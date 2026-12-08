@@ -1,19 +1,28 @@
+import { KarigarError } from "../errors/karigar-error.js";
+import { errorCodeFromToolContent, formatKarigarError } from "../errors/tool-payload.js";
 import type {
+  ChatResponse,
   LLMProvider,
   NormalizedMessage,
+  NormalizedToolCall,
 } from "../providers/provider.interface.js";
 import type { ToolRegistry } from "../tools/registry.js";
-import {
-  addAssistantMessage,
-  addToolResultMessage,
-} from "./conversation.js";
-import { executeToolCalls } from "./tool-executor.js";
+import type { SessionMode } from "../tools/session-context.js";
+import { addAssistantMessage, addToolResultMessage } from "./conversation.js";
+import { executeToolCalls, type ToolExecutionResult } from "./tool-executor.js";
 
 export interface AgentLoopOptions {
   /** Max LLM↔tool rounds per user turn. Default: 10. */
   maxIterations?: number;
   /** Per-tool timeout in ms. Default: 30_000. */
   toolTimeoutMs?: number;
+  /**
+   * Stop if the same tool+args+error.code fails this many times in a turn.
+   * Default: 3.
+   */
+  identicalFailureLimit?: number;
+  /** Session mode for plan-mode mutator blocking. Default: agent. */
+  mode?: SessionMode;
   /** Abort between rounds / before tool batches. */
   signal?: AbortSignal;
   /**
@@ -31,16 +40,14 @@ export type AgentLoopResult =
   | { status: "completed"; iterations: number }
   | { status: "max_iterations"; iterations: number }
   | { status: "cancelled"; iterations: number }
+  | { status: "unsafe_loop"; iterations: number; error: string }
   | { status: "provider_error"; iterations: number; error: string };
 
 /**
  * Provider-independent agent loop.
  *
- * Step 1 — Send history + tool defs to the provider (stream text via onText)
- * Step 2 — Append the assistant message
- * Step 3 — If no tool calls, done (final response)
- * Step 4 — Execute tool batch (concurrent when safe) and append results
- * Step 5 — Repeat until final reply, max iterations, cancel, or provider error
+ * Tool failures are returned to the LLM (no auto-retry). Provider retries
+ * live inside the provider. Identical repeated tool failures trip a breaker.
  */
 export async function runAgentLoop(
   provider: LLMProvider,
@@ -51,7 +58,9 @@ export async function runAgentLoop(
 ): Promise<AgentLoopResult> {
   const maxIterations = options.maxIterations ?? 10;
   const toolTimeoutMs = options.toolTimeoutMs ?? 30_000;
+  const identicalFailureLimit = options.identicalFailureLimit ?? 3;
   const tools = registry.definitions();
+  const failureCounts = new Map<string, number>();
 
   for (let iteration = 1; iteration <= maxIterations; iteration++) {
     if (options.signal?.aborted) {
@@ -60,25 +69,22 @@ export async function runAgentLoop(
 
     options.onRound?.(iteration);
 
-    let response;
+    let response: ChatResponse;
     try {
-      // Step 1 — Send history + tool defs; stream content tokens only
       response = await provider.chat(
-        { model, messages, tools },
+        { model, messages, tools, signal: options.signal },
         options.onText,
       );
     } catch (err) {
       if (options.signal?.aborted || isAbortError(err)) {
         return { status: "cancelled", iterations: iteration };
       }
-      const error = err instanceof Error ? err.message : String(err);
+      const error = formatProviderError(err);
       return { status: "provider_error", iterations: iteration, error };
     }
 
-    // Step 2 — Append the assistant message (text and/or toolCalls)
     addAssistantMessage(messages, response.message);
 
-    // Step 3 — If no tool calls, done
     const calls = response.message.toolCalls;
     if (!calls?.length) {
       return { status: "completed", iterations: iteration };
@@ -92,25 +98,63 @@ export async function runAgentLoop(
       options.onToolStart?.(call.name);
     }
 
-    // Step 4 — Execute tools; failures become structured results (no auto-retry)
+    // Failures become structured results — LLM may recover; we do not auto-retry
     const results = await executeToolCalls(registry, calls, {
       timeoutMs: toolTimeoutMs,
       signal: options.signal,
+      mode: options.mode ?? "agent",
     });
 
     for (const result of results) {
       addToolResultMessage(messages, result.toolCallId, result.content);
     }
 
+    const loopError = checkIdenticalFailures(calls, results, failureCounts, identicalFailureLimit);
+    if (loopError) {
+      return {
+        status: "unsafe_loop",
+        iterations: iteration,
+        error: loopError,
+      };
+    }
+
     if (options.signal?.aborted) {
       return { status: "cancelled", iterations: iteration };
     }
-    // Step 5 — loop
   }
 
   return { status: "max_iterations", iterations: maxIterations };
 }
 
+function formatProviderError(err: unknown): string {
+  if (KarigarError.is(err)) return formatKarigarError(err);
+  if (err instanceof Error) return err.message;
+  return String(err);
+}
+
 function isAbortError(err: unknown): boolean {
+  if (KarigarError.is(err) && err.code === "CANCELLED") return true;
   return err instanceof Error && err.name === "AbortError";
+}
+
+function checkIdenticalFailures(
+  calls: NormalizedToolCall[],
+  results: ToolExecutionResult[],
+  failureCounts: Map<string, number>,
+  limit: number,
+): string | null {
+  for (let i = 0; i < results.length; i++) {
+    const result = results[i];
+    const call = calls[i];
+    if (!result || !call) continue;
+    if (result.ok) continue;
+    const code = errorCodeFromToolContent(result.content) ?? "UNKNOWN";
+    const key = `${call.name}\0${call.arguments}\0${code}`;
+    const next = (failureCounts.get(key) ?? 0) + 1;
+    failureCounts.set(key, next);
+    if (next >= limit) {
+      return `Repeated identical tool failure (${call.name} / ${code}) ${next} times; stopping to avoid an infinite loop.`;
+    }
+  }
+  return null;
 }

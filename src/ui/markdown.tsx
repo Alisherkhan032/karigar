@@ -1,5 +1,5 @@
-import React from "react";
 import { Box, Text } from "ink";
+import type React from "react";
 import { theme } from "./theme.js";
 
 const CODE_BG = "#1A1F2B";
@@ -42,9 +42,7 @@ export function PlainStream({
       {lines.map((line, i) => (
         <Text key={i} color={color} wrap="wrap">
           {line.length === 0 ? " " : line}
-          {cursor && i === lines.length - 1 ? (
-            <Text color={theme.brand}>█</Text>
-          ) : null}
+          {cursor && i === lines.length - 1 ? <Text color={theme.brand}>█</Text> : null}
         </Text>
       ))}
     </Box>
@@ -59,13 +57,7 @@ type Block =
   | { type: "hr" }
   | { type: "para"; text: string };
 
-function BlockView({
-  block,
-  color,
-}: {
-  block: Block;
-  color: string;
-}): React.ReactElement {
+function BlockView({ block, color }: { block: Block; color: string }): React.ReactElement {
   switch (block.type) {
     case "code":
       return <CodeSnippet lang={block.lang} code={block.code} />;
@@ -82,9 +74,7 @@ function BlockView({
         <Box flexDirection="column" marginY={0}>
           {block.items.map((item, i) => (
             <Box key={i}>
-              <Text color={theme.accent}>
-                {block.ordered ? `${i + 1}. ` : "• "}
-              </Text>
+              <Text color={theme.accent}>{block.ordered ? `${i + 1}. ` : "• "}</Text>
               <Box flexGrow={1}>
                 <Inline text={item} color={color} />
               </Box>
@@ -110,13 +100,7 @@ function BlockView({
   }
 }
 
-function CodeSnippet({
-  lang,
-  code,
-}: {
-  lang: string;
-  code: string;
-}): React.ReactElement {
+function CodeSnippet({ lang, code }: { lang: string; code: string }): React.ReactElement {
   const lines = (code.replace(/\n$/, "") || " ").split("\n");
   const label = lang || "code";
   return (
@@ -142,13 +126,7 @@ function CodeSnippet({
   );
 }
 
-function Inline({
-  text,
-  color,
-}: {
-  text: string;
-  color: string;
-}): React.ReactElement {
+function Inline({ text, color }: { text: string; color: string }): React.ReactElement {
   const parts = tokenizeInline(text);
   return (
     <Text wrap="wrap">
@@ -230,8 +208,8 @@ export function splitBlocks(src: string): Block[] {
     if (heading) {
       blocks.push({
         type: "heading",
-        level: heading[1]!.length,
-        text: heading[2]!.trim(),
+        level: heading[1]?.length,
+        text: heading[2]?.trim(),
       });
       i += 1;
       continue;
@@ -285,15 +263,14 @@ export function splitBlocks(src: string): Block[] {
 /** Inline lexer for **bold**, *italic*, `code`, [links](url). */
 export function tokenizeInline(src: string): InlinePart[] {
   const parts: InlinePart[] = [];
-  const re =
-    /(\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*|_[^_]+_|`[^`]+`|\[[^\]]+\]\([^)]+\))/g;
+  const re = /(\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*|_[^_]+_|`[^`]+`|\[[^\]]+\]\([^)]+\))/g;
   let last = 0;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(src))) {
+  let m = re.exec(src);
+  while (m) {
     if (m.index > last) {
       parts.push({ type: "text", value: src.slice(last, m.index) });
     }
-    const token = m[0]!;
+    const token = m[0];
     if (token.startsWith("**") || token.startsWith("__")) {
       parts.push({ type: "bold", value: token.slice(2, -2) });
     } else if (token.startsWith("`")) {
@@ -305,6 +282,7 @@ export function tokenizeInline(src: string): InlinePart[] {
       parts.push({ type: "italic", value: token.slice(1, -1) });
     }
     last = m.index + token.length;
+    m = re.exec(src);
   }
   if (last < src.length) {
     parts.push({ type: "text", value: src.slice(last) });

@@ -8,6 +8,7 @@
  *
  * Args: { query: string, path?: string } — search string + optional start dir.
  */
+import type { Dirent, Stats } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
@@ -21,10 +22,7 @@ import type { Tool } from "../types.js";
 
 const schema = z.object({
   query: z.string().min(1).describe("Text to search for (case-sensitive)"),
-  path: z
-    .string()
-    .optional()
-    .describe("Subdirectory relative to the project root (default: .)"),
+  path: z.string().optional().describe("Subdirectory relative to the project root (default: .)"),
 });
 
 type Args = z.infer<typeof schema>;
@@ -82,7 +80,7 @@ async function walk(
 ): Promise<void> {
   if (matches.length >= MAX_MATCHES) return;
 
-  let entries;
+  let entries: Dirent[];
   try {
     entries = await fs.readdir(dir, { withFileTypes: true });
   } catch {
@@ -107,7 +105,7 @@ async function walk(
       continue;
     }
 
-    let stat;
+    let stat: Stats;
     try {
       stat = await fs.stat(full);
     } catch {
@@ -129,7 +127,8 @@ async function walk(
     const lines = text.split(/\r?\n/);
     for (let i = 0; i < lines.length; i++) {
       if (matches.length >= MAX_MATCHES) return;
-      const line = lines[i]!;
+      const line = lines[i];
+      if (line === undefined) continue;
       if (line.includes(query)) {
         matches.push({
           path: rel,

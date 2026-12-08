@@ -10,9 +10,7 @@ const schema = z.object({});
 
 type Args = z.infer<typeof schema>;
 
-export function createRefreshProjectContextTool(
-  cache: ProjectContextCache,
-): Tool<Args> {
+export function createRefreshProjectContextTool(cache: ProjectContextCache): Tool<Args> {
   return {
     name: "refresh_project_context",
     description:

@@ -4,21 +4,22 @@ import { toToolDefinition } from "./types.js";
 
 /** Collects tools and exposes definitions / lookup for the executor. */
 export class ToolRegistry {
-  private readonly tools = new Map<string, Tool<any>>();
+  private readonly tools = new Map<string, Tool>();
 
   /** Each tool keeps its own args type; the map stores them erased. */
-  register(tool: Tool<any>): void {
+  register<TArgs>(tool: Tool<TArgs>): void {
     if (this.tools.has(tool.name)) {
       throw new Error(`Tool already registered: ${tool.name}`);
     }
-    this.tools.set(tool.name, tool);
+    // Heterogeneous map: Zod validates args before execute runs.
+    this.tools.set(tool.name, tool as unknown as Tool);
   }
 
-  get(name: string): Tool<any> | undefined {
+  get(name: string): Tool | undefined {
     return this.tools.get(name);
   }
 
-  list(): Tool<any>[] {
+  list(): Tool[] {
     return [...this.tools.values()];
   }
 

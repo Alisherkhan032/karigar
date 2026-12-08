@@ -1,6 +1,6 @@
+import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { randomBytes } from "node:crypto";
 import { unifiedDiff } from "../../utils/diff.js";
 import { projectStateDir } from "../../utils/karigar-home.js";
 import {
@@ -67,11 +67,7 @@ export class ChangeStore {
   }
 
   diffFor(change: PendingChange): string {
-    return unifiedDiff(
-      change.baseContent ?? "",
-      change.proposedContent,
-      change.path,
-    );
+    return unifiedDiff(change.baseContent ?? "", change.proposedContent, change.path);
   }
 
   /**
@@ -84,9 +80,7 @@ export class ChangeStore {
       throw new Error(`Unknown changeId: ${changeId}`);
     }
     if (change.status !== "pending") {
-      throw new Error(
-        `Change ${changeId} is ${change.status}, expected pending.`,
-      );
+      throw new Error(`Change ${changeId} is ${change.status}, expected pending.`);
     }
 
     // Re-validate path (symlink / protected) at apply time
@@ -119,9 +113,7 @@ export class ChangeStore {
       throw new Error(`Unknown changeId: ${changeId}`);
     }
     if (change.status !== "applied") {
-      throw new Error(
-        `Change ${changeId} is ${change.status}, expected applied.`,
-      );
+      throw new Error(`Change ${changeId} is ${change.status}, expected applied.`);
     }
 
     const current = await readMaybe(change.absolutePath);
@@ -139,10 +131,7 @@ export class ChangeStore {
     if (!meta.existed) {
       await fs.rm(change.absolutePath, { force: true });
     } else {
-      const backupContent = await fs.readFile(
-        this.backupContentPath(changeId),
-        "utf8",
-      );
+      const backupContent = await fs.readFile(this.backupContentPath(changeId), "utf8");
       await fs.mkdir(path.dirname(change.absolutePath), { recursive: true });
       await fs.writeFile(change.absolutePath, backupContent, "utf8");
     }
@@ -168,11 +157,7 @@ export class ChangeStore {
       existed: change.baseContent !== null,
       appliedAt: new Date().toISOString(),
     };
-    await fs.writeFile(
-      path.join(dir, "meta.json"),
-      JSON.stringify(meta, null, 2),
-      "utf8",
-    );
+    await fs.writeFile(path.join(dir, "meta.json"), JSON.stringify(meta, null, 2), "utf8");
     if (change.baseContent !== null) {
       await fs.writeFile(this.backupContentPath(change.id), change.baseContent, "utf8");
     }
@@ -180,10 +165,7 @@ export class ChangeStore {
 
   private async readBackupMeta(changeId: string): Promise<BackupMeta | null> {
     try {
-      const raw = await fs.readFile(
-        path.join(this.backupDir(changeId), "meta.json"),
-        "utf8",
-      );
+      const raw = await fs.readFile(path.join(this.backupDir(changeId), "meta.json"), "utf8");
       return JSON.parse(raw) as BackupMeta;
     } catch {
       return null;

@@ -1,3 +1,4 @@
+import type { SessionMode } from "../tools/session-context.js";
 import type { ApproveFn } from "../tools/types.js";
 
 /** Truthy env values: 1 / true / yes (case-insensitive). */
@@ -8,15 +9,22 @@ export function envFlag(name: string, fallback = false): boolean {
 }
 
 /**
- * When autoEdits is on, file apply/rollback skip the interactive gate.
- * Shell (`run_command`) still goes through `base`.
+ * Agent: auto-approve file applies; shell + rollback still prompt.
+ * Plan: deny (mutating tools should be blocked earlier in the executor).
  */
-export function wrapApprove(base: ApproveFn, autoEdits: boolean): ApproveFn {
-  if (!autoEdits) return base;
+export function wrapApprove(base: ApproveFn, getMode: () => SessionMode): ApproveFn {
   return async (req) => {
-    if (req.kind === "apply_change" || req.kind === "rollback_change") {
-      return true;
-    }
+    const mode = getMode();
+    if (mode === "plan") return false;
+    if (req.kind === "apply_change") return true;
     return base(req);
   };
+}
+
+/** `/plan`, `/agent`, or bare `plan` / `agent`. */
+export function parseModeCommand(line: string): SessionMode | null {
+  const t = line.trim().toLowerCase();
+  if (t === "/plan" || t === "plan") return "plan";
+  if (t === "/agent" || t === "agent") return "agent";
+  return null;
 }

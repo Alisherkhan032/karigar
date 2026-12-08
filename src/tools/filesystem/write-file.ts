@@ -6,10 +6,7 @@
  */
 import fs from "node:fs/promises";
 import { z } from "zod";
-import {
-  assertWritableProjectPath,
-  pathExists,
-} from "../../utils/project-path.js";
+import { assertWritableProjectPath, pathExists } from "../../utils/project-path.js";
 import type { Tool } from "../types.js";
 import type { ChangeStore } from "./change-store.js";
 
@@ -20,10 +17,7 @@ const schema = z.object({
 
 type Args = z.infer<typeof schema>;
 
-export function createWriteFileTool(
-  projectRoot: string,
-  store: ChangeStore,
-): Tool<Args> {
+export function createWriteFileTool(projectRoot: string, store: ChangeStore): Tool<Args> {
   return {
     name: "write_file",
     description:

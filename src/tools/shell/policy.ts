@@ -41,7 +41,7 @@ const DESTRUCTIVE_PATTERNS: RegExp[] = [
   /\bshutdown\b/i,
   /\breboot\b/i,
   /\brm\s+(-[a-zA-Z]*f[a-zA-Z]*\s+)?\/\b/,
-  /\brm\s+-rf\s+[\/~]/,
+  /\brm\s+-rf\s+[/~]/,
   /\bgit\s+push\s+.*--force\b/i,
   /\bgit\s+push\s+-f\b/i,
   /\bcurl\b.*\|\s*(ba)?sh\b/i,
@@ -56,9 +56,7 @@ export function assertAllowedExecutable(executable: string): string {
     throw new Error("executable is required.");
   }
   if (base.includes("/") || base.includes("\\")) {
-    throw new Error(
-      "Executable must be a bare command name (no path). Use the allowlist.",
-    );
+    throw new Error("Executable must be a bare command name (no path). Use the allowlist.");
   }
   if (!EXECUTABLE_ALLOWLIST.has(base)) {
     throw new Error(
@@ -69,16 +67,11 @@ export function assertAllowedExecutable(executable: string): string {
 }
 
 /** Hard-deny dangerous argv combinations before any approval prompt. */
-export function assertNotDestructive(
-  executable: string,
-  args: string[],
-): void {
+export function assertNotDestructive(executable: string, args: string[]): void {
   const joined = [executable, ...args].join(" ");
   for (const re of DESTRUCTIVE_PATTERNS) {
     if (re.test(joined)) {
-      throw new Error(
-        `Command blocked as potentially destructive: ${joined}`,
-      );
+      throw new Error(`Command blocked as potentially destructive: ${joined}`);
     }
   }
 

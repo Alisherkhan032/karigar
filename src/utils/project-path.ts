@@ -32,18 +32,13 @@ const BLOCKED_EXTENSIONS = new Set([".pem", ".key", ".p12", ".pfx"]);
  * escapes that leave the project. When the path exists, rejects symlinks
  * whose realpath escapes the project root.
  */
-export function resolveProjectPath(
-  projectRoot: string,
-  userPath: string = ".",
-): string {
+export function resolveProjectPath(projectRoot: string, userPath: string = "."): string {
   // realpath root so macOS /var → /private/var does not look like an escape
   const root = canonicalProjectRoot(projectRoot);
   const trimmed = userPath.trim() || ".";
 
   if (path.isAbsolute(trimmed)) {
-    throw new Error(
-      "Absolute paths are not allowed; use a path inside the project.",
-    );
+    throw new Error("Absolute paths are not allowed; use a path inside the project.");
   }
 
   const resolved = path.resolve(root, trimmed);
@@ -57,10 +52,7 @@ export function resolveProjectPath(
 }
 
 /** Alias used by Day 4 write/shell tools (same rules). */
-export function resolveSafeProjectPath(
-  projectRoot: string,
-  userPath: string = ".",
-): string {
+export function resolveSafeProjectPath(projectRoot: string, userPath: string = "."): string {
   return resolveProjectPath(projectRoot, userPath);
 }
 
@@ -91,11 +83,7 @@ export function assertNotSecretFile(resolvedPath: string): void {
   const base = path.basename(resolvedPath);
   const ext = path.extname(base).toLowerCase();
 
-  if (
-    BLOCKED_BASENAMES.has(base) ||
-    /^\.env\./.test(base) ||
-    BLOCKED_EXTENSIONS.has(ext)
-  ) {
+  if (BLOCKED_BASENAMES.has(base) || /^\.env\./.test(base) || BLOCKED_EXTENSIONS.has(ext)) {
     throw new Error("Access to environment or private key files is not allowed.");
   }
 
@@ -105,10 +93,7 @@ export function assertNotSecretFile(resolvedPath: string): void {
   }
 }
 
-export function assertWritableProjectPath(
-  projectRoot: string,
-  userPath: string,
-): string {
+export function assertWritableProjectPath(projectRoot: string, userPath: string): string {
   const resolved = resolveSafeProjectPath(projectRoot, userPath);
   assertNotSecretFile(resolved);
 

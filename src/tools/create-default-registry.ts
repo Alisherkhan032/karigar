@@ -1,6 +1,6 @@
 import { ProjectContextCache } from "../project/context.js";
-import { ChangeStore } from "./filesystem/change-store.js";
 import { createApplyChangeTool } from "./filesystem/apply-change.js";
+import { ChangeStore } from "./filesystem/change-store.js";
 import { createEditFileTool } from "./filesystem/edit-file.js";
 import { createGetFileDiffTool } from "./filesystem/get-file-diff.js";
 import { createListFilesTool } from "./filesystem/list-files.js";
@@ -31,7 +31,7 @@ export function createDefaultRegistry(
   registry.register(createWriteFileTool(projectRoot, store));
   registry.register(createEditFileTool(projectRoot, store));
   registry.register(createGetFileDiffTool(projectRoot, store));
-  registry.register(createApplyChangeTool(store, (req) => ctx.approve(req)));
+  registry.register(createApplyChangeTool(store, (req) => ctx.approve(req), projectRoot));
   registry.register(createRollbackChangeTool(store, (req) => ctx.approve(req)));
   registry.register(createRunCommandTool(projectRoot, ctx));
 

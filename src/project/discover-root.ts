@@ -3,12 +3,7 @@ import path from "node:path";
 import { canonicalProjectRoot } from "../utils/project-path.js";
 
 /** Markers that indicate a project root (non-Git). */
-export const PROJECT_MARKERS = [
-  "package.json",
-  "pyproject.toml",
-  "Cargo.toml",
-  "go.mod",
-] as const;
+export const PROJECT_MARKERS = ["package.json", "pyproject.toml", "Cargo.toml", "go.mod"] as const;
 
 export interface DiscoverRootResult {
   root: string;

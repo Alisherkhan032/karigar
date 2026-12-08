@@ -114,9 +114,7 @@ describe("filesystem tools", () => {
       matches: { path: string; line: number; text: string }[];
     };
     assert.ok(body.matches.some((m) => m.path === "src/hello.ts"));
-    assert.ok(
-      !body.matches.some((m) => m.path.includes("node_modules")),
-    );
+    assert.ok(!body.matches.some((m) => m.path.includes("node_modules")));
   });
 
   it("search_files does not return .env secrets", async () => {

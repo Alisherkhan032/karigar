@@ -13,14 +13,10 @@ const schema = z.object({
 
 type Args = z.infer<typeof schema>;
 
-export function createRollbackChangeTool(
-  store: ChangeStore,
-  approve: ApproveFn,
-): Tool<Args> {
+export function createRollbackChangeTool(store: ChangeStore, approve: ApproveFn): Tool<Args> {
   return {
     name: "rollback_change",
-    description:
-      "Roll back an applied Karigar file change using its backup (requires approval).",
+    description: "Roll back an applied Karigar file change using its backup (requires approval).",
     parameters: {
       type: "object",
       properties: {

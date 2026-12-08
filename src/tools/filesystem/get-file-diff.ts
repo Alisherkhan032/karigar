@@ -6,10 +6,7 @@
 import fs from "node:fs/promises";
 import { z } from "zod";
 import { unifiedDiff } from "../../utils/diff.js";
-import {
-  assertWritableProjectPath,
-  pathExists,
-} from "../../utils/project-path.js";
+import { assertWritableProjectPath, pathExists } from "../../utils/project-path.js";
 import type { Tool } from "../types.js";
 import type { ChangeStore } from "./change-store.js";
 
@@ -30,10 +27,7 @@ const schema = z
 
 type Args = z.infer<typeof schema>;
 
-export function createGetFileDiffTool(
-  projectRoot: string,
-  store: ChangeStore,
-): Tool<Args> {
+export function createGetFileDiffTool(projectRoot: string, store: ChangeStore): Tool<Args> {
   return {
     name: "get_file_diff",
     description:
@@ -62,13 +56,16 @@ export function createGetFileDiffTool(
         };
       }
 
-      const absolute = assertWritableProjectPath(projectRoot, args.path!);
-      const base = pathExists(absolute)
-        ? await fs.readFile(absolute, "utf8")
-        : "";
+      const filePath = args.path;
+      const content = args.content;
+      if (filePath === undefined || content === undefined) {
+        throw new Error("Provide changeId, or both path and content.");
+      }
+      const absolute = assertWritableProjectPath(projectRoot, filePath);
+      const base = pathExists(absolute) ? await fs.readFile(absolute, "utf8") : "";
       return {
-        path: args.path,
-        diff: unifiedDiff(base, args.content!, args.path!),
+        path: filePath,
+        diff: unifiedDiff(base, content, filePath),
       };
     },
   };

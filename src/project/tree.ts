@@ -28,16 +28,13 @@ const DEFAULT_MAX_ENTRIES = 200;
  * Build a readable directory tree under the project root.
  * Respects .gitignore, excludes generated dirs, skips unsafe symlinks.
  */
-export function buildProjectTree(
-  projectRoot: string,
-  options: TreeOptions = {},
-): TreeResult {
+export function buildProjectTree(projectRoot: string, options: TreeOptions = {}): TreeResult {
   const root = canonicalProjectRoot(projectRoot);
   const maxDepth = options.maxDepth ?? DEFAULT_MAX_DEPTH;
   const maxEntries = options.maxEntries ?? DEFAULT_MAX_ENTRIES;
   const ignore = GitIgnore.load(root);
 
-  const lines: string[] = [path.basename(root) + "/"];
+  const lines: string[] = [`${path.basename(root)}/`];
   let entryCount = 0;
   let truncated = false;
 
@@ -63,7 +60,7 @@ export function buildProjectTree(
       if (EXCLUDED_DIR_NAMES.has(e.name)) return false;
       if (isSecretBasename(e.name)) return false;
       const rel = path.relative(root, path.join(dir, e.name)).replace(/\\/g, "/");
-      const isDir = e.isDirectory() || e.isSymbolicLink();
+      const _isDir = e.isDirectory() || e.isSymbolicLink();
       if (ignore.ignores(rel, e.isDirectory())) return false;
       // Also ignore if any parent path matches as dir
       if (ignore.ignores(rel, true) && e.isDirectory()) return false;
@@ -83,7 +80,7 @@ export function buildProjectTree(
       const nextPrefix = prefix + (isLast ? "    " : "│   ");
 
       let isDir = entry.isDirectory();
-      let isLink = entry.isSymbolicLink();
+      const isLink = entry.isSymbolicLink();
 
       if (isLink) {
         try {

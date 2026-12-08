@@ -1,30 +1,24 @@
-import React from "react";
 import { Box, Text } from "ink";
 import Spinner from "ink-spinner";
+import type React from "react";
 import type { BootstrappedSession } from "../core/session-bootstrap.js";
-import type { ApprovalState, UiMessage } from "./types.js";
+import { clampComposerDisplay } from "./paste.js";
 import { theme } from "./theme.js";
-import {
-  flattenTranscript,
-  sliceViewport,
-  type TranscriptLine,
-} from "./transcript.js";
+import { flattenTranscript, sliceViewport, type TranscriptLine } from "./transcript.js";
+import type { ApprovalState, UiMessage } from "./types.js";
 
 export function Header({
   session,
   mode,
+  sessionMode,
 }: {
   session: BootstrappedSession;
   mode: "ready" | "busy" | "approve";
+  sessionMode: "plan" | "agent";
 }): React.ReactElement {
-  const badge =
-    mode === "busy" ? "working" : mode === "approve" ? "approve" : "ready";
-  const badgeColor =
-    mode === "busy"
-      ? theme.accent
-      : mode === "approve"
-        ? theme.warn
-        : theme.user;
+  const badge = mode === "busy" ? "working" : mode === "approve" ? "approve" : "ready";
+  const badgeColor = mode === "busy" ? theme.accent : mode === "approve" ? theme.warn : theme.user;
+  const modeBg = sessionMode === "plan" ? theme.warn : theme.accent;
 
   return (
     <Box justifyContent="space-between" flexShrink={0} height={1}>
@@ -32,14 +26,16 @@ export function Header({
         <Text bold color={theme.brand}>
           ◆ Karigar
         </Text>
-        <Text color={theme.faint}> · </Text>
-        <Text color={theme.muted}>
-          {session.projectContext.name ?? "project"}
+        <Text color={theme.faint}> </Text>
+        <Text bold color={theme.onAccent} backgroundColor={modeBg}>
+          {` ${sessionMode.toUpperCase()} `}
         </Text>
+        <Text color={theme.faint}> · </Text>
+        <Text color={theme.muted}>{session.projectContext.name ?? "project"}</Text>
       </Text>
       <Text>
         <Text color={theme.faint}>{shortModel(session.model)}</Text>
-        <Text color={theme.faint}>  </Text>
+        <Text color={theme.faint}> </Text>
         <Text bold color={badgeColor}>
           ● {badge}
         </Text>
@@ -75,21 +71,12 @@ export function TranscriptPane({
     streamingId,
     tools,
   });
-  const { visible, older, newer } = sliceViewport(
-    all,
-    contentHeight,
-    scrollOffset,
-  );
+  const { visible, older, newer } = sliceViewport(all, contentHeight, scrollOffset);
   const rows = padLines(visible, contentHeight);
   const hasScroll = older > 0 || newer > 0;
 
   return (
-    <Box
-      flexDirection="column"
-      height={maxLines}
-      overflow="hidden"
-      flexShrink={0}
-    >
+    <Box flexDirection="column" height={maxLines} overflow="hidden" flexShrink={0}>
       <Text color={theme.faint}>
         {hasScroll
           ? `${older > 0 ? `↑ ${older} older` : "         "}   ${newer > 0 ? `${newer} newer ↓` : ""}`
@@ -115,10 +102,21 @@ function padLines(lines: TranscriptLine[], height: number): TranscriptLine[] {
 export function Composer({
   value,
   busy,
+  sessionMode,
+  width,
 }: {
   value: string;
   busy: boolean;
+  sessionMode: "plan" | "agent";
+  /** Terminal columns — used to keep the value inside the box. */
+  width: number;
 }): React.ReactElement {
+  const modeBg = sessionMode === "plan" ? theme.warn : theme.accent;
+  // border(2) + paddingX(2) + " mode "(len+2) + " ❯ "(3) + cursor(1)
+  const prefix = sessionMode.length + 2 + 3 + 1;
+  const maxValueChars = Math.max(8, width - 6 - prefix);
+  const shown = clampComposerDisplay(value, maxValueChars);
+
   return (
     <Box
       borderStyle="round"
@@ -126,9 +124,15 @@ export function Composer({
       paddingX={1}
       flexShrink={0}
       height={3}
+      width={Math.max(20, width - 2)}
+      overflow="hidden"
     >
       {busy ? (
-        <Text>
+        <Text wrap="truncate">
+          <Text bold color={theme.onAccent} backgroundColor={modeBg}>
+            {` ${sessionMode} `}
+          </Text>
+          <Text color={theme.faint}> </Text>
           <Text color={theme.accent}>
             <Spinner type="dots" />
           </Text>
@@ -136,14 +140,79 @@ export function Composer({
           <Text color={theme.faint}>esc cancel · ↑↓ scroll</Text>
         </Text>
       ) : (
-        <Text>
-          <Text bold color={theme.brand}>
-            ❯{" "}
+        <Text wrap="truncate">
+          <Text bold color={theme.onAccent} backgroundColor={modeBg}>
+            {` ${sessionMode} `}
           </Text>
-          <Text color={theme.assistant}>{value}</Text>
+          <Text bold color={theme.brand}>
+            {" ❯ "}
+          </Text>
+          <Text color={theme.assistant}>{shown}</Text>
           <Text color={theme.brand}>█</Text>
         </Text>
       )}
+    </Box>
+  );
+}
+
+/** Slash command picker — fixed 4 rows so the dock layout stays stable. */
+export function SlashMenu({
+  items,
+  selected,
+  currentMode,
+  width,
+}: {
+  items: { command: string; title: string; description: string; id: string }[];
+  selected: number;
+  currentMode: "plan" | "agent";
+  width: number;
+}): React.ReactElement {
+  const col = Math.max(24, width - 6);
+  const rows = items.slice(0, 2);
+  while (rows.length < 2) {
+    rows.push({
+      command: "",
+      title: " ",
+      description: " ",
+      id: `pad-${rows.length}`,
+    });
+  }
+
+  return (
+    <Box
+      flexDirection="column"
+      borderStyle="round"
+      borderColor={theme.border}
+      paddingX={1}
+      height={4}
+      overflow="hidden"
+      flexShrink={0}
+    >
+      {rows.map((item, i) => {
+        if (!item.command) {
+          return (
+            <Text key={item.id} color={theme.faint}>
+              {" "}
+            </Text>
+          );
+        }
+        const active = i === selected;
+        const isCurrent = item.id === currentMode;
+        const line = clampLine(
+          `${item.command}  ${item.description}${isCurrent ? "  · current" : ""}`,
+          col,
+        );
+        return (
+          <Text
+            key={item.id}
+            color={active ? theme.brand : theme.muted}
+            bold={active}
+            backgroundColor={active ? theme.panel : undefined}
+          >
+            {active ? `› ${line}` : `  ${line}`}
+          </Text>
+        );
+      })}
     </Box>
   );
 }
@@ -188,7 +257,7 @@ export function ApprovalPanel({
         <Text backgroundColor={theme.user} color="#1a1a1a" bold>
           {" y "}
         </Text>
-        <Text color={theme.muted}> approve   </Text>
+        <Text color={theme.muted}> approve </Text>
         <Text backgroundColor={theme.danger} color="#1a1a1a" bold>
           {" n "}
         </Text>
@@ -204,13 +273,7 @@ function clampLine(text: string, width: number): string {
   return `${t.slice(0, Math.max(1, width - 1))}…`;
 }
 
-export function StatusBar({
-  text,
-  hints,
-}: {
-  text: string;
-  hints: string;
-}): React.ReactElement {
+export function StatusBar({ text, hints }: { text: string; hints: string }): React.ReactElement {
   return (
     <Box justifyContent="space-between" flexShrink={0} height={1}>
       <Text color={theme.muted}>{text}</Text>
